@@ -1,0 +1,20 @@
+targets:
+  - name: "example-name"
+    baseurl: "https://example/gbfs"
+    cron:
+      vehicle_status: "* * * * *"
+      system_pricing_plans: "0 12 * * *"
+      station_information: "0 12 * * *"
+      vehicle_types: "0 */6 * * *"
+      geofencing_zones: "0 * * * *"
+    compression_cron: "15 0 * * *" # every day at 00.15
+
+output_root_path_json: "/app/output-json"
+output_root_path_parquet: "/app/output-parquet"
+SMB_address: 'XXX.XXX.XX.XX:445'
+SMB_username: 'steve'
+SMB_password: 'secure42'
+SMB_workgroup: 'WORKGROUP'
+SMB_path_to_mount: 'gbfs'
+SMB_path_inside_mount: 'gbfs-scraper'  # Path inside the Samba share where the Parquet files will be stored
+move_parquet_files_to_samba_share_cron_expression: '0 8,11,14,17 12 12 *'  # Daily at 8AM, 11AM, 2PM, 5PM # on December 12th
