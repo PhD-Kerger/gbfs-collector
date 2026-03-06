@@ -100,10 +100,10 @@ func getHTTPClient() *http.Client {
 	return httpClient
 }
 
-func fetchFeedsFromGBFS(fetchUrl string, headers *map[string]string) (*[]common.Feed, *Version, error) {
+func fetchFeedsFromGBFS(fetchUrl string, headers *map[string]string, targetName string) (*[]common.Feed, *Version, error) {
 	req, err := http.NewRequest("GET", fetchUrl, nil)
 	if err != nil {
-		logging.Logger.Error("[Scraper] fetchFeedsFromGBFS: failed to create request", "url", fetchUrl, "err", err)
+		logging.Logger.Error("["+targetName+"] Fetching GBFS root: failed to create request", "url", fetchUrl, "err", err)
 		return nil, nil, err
 	}
 	if headers != nil {
@@ -113,42 +113,42 @@ func fetchFeedsFromGBFS(fetchUrl string, headers *map[string]string) (*[]common.
 	}
 	resp, err := getHTTPClient().Do(req)
 	if err != nil {
-		logging.Logger.Error("[Scraper] fetchFeedsFromGBFS: failed to GET", "url", fetchUrl, "err", err)
+		logging.Logger.Error("["+targetName+"] Fetching GBFS root: failed to GET", "url", fetchUrl, "err", err)
 		return nil, nil, err
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		logging.Logger.Error("[Scraper] fetchFeedsFromGBFS: failed to read body", "url", fetchUrl, "err", err)
+		logging.Logger.Error("["+targetName+"] Fetching GBFS root: failed to read body", "url", fetchUrl, "err", err)
 		return nil, nil, err
 	}
 	// Unmarshal the GBFS root
 	var version_struct common.VersionStruct
 	if err := json.Unmarshal(body, &version_struct); err != nil {
-		logging.Logger.Error("[Scraper] fetchFeedsFromGBFS: failed to unmarshal GBFS root", "url", fetchUrl, "err", err)
+		logging.Logger.Error("["+targetName+"] Fetching GBFS root: failed to unmarshal GBFS root", "url", fetchUrl, "err", err)
 		return nil, nil, err
 	}
 	// check if the gbfs_root contains a version field
 	version_str := version_struct.Version
 	if version_str == nil {
-		logging.Logger.Warn("[Scraper] fetchFeedsFromGBFS: no version found in GBFS root proceeding with default version 1.0")
+		logging.Logger.Warn("[" + targetName + "] Fetching GBFS root: no version found, defaulting to 1.0")
 		defaultVersion := common.Version("1.0")
 		version_str = &defaultVersion
 	}
 	version, err := ParseVersion(string(*version_str))
 	if err != nil {
-		logging.Logger.Error("[Scraper] fetchFeedsFromGBFS: failed to get version", "url", fetchUrl, "err", err)
+		logging.Logger.Error("["+targetName+"] Fetching GBFS root: failed to get version", "url", fetchUrl, "err", err)
 		return nil, nil, err
 	}
 	var library_version Version
 	versionStr := string(*version_str)
 	if _, ok := SupportedVersions[versionStr]; !ok {
 		// If the version is not supported, log a warning and check if an older version with the same major version is supported
-		logging.Logger.Warn("[Scraper] fetchFeedsFromGBFS: unsupported GBFS version", "url", fetchUrl, "version", versionStr)
+		logging.Logger.Warn("["+targetName+"] Fetching GBFS root: unsupported GBFS version", "url", fetchUrl, "version", versionStr)
 		// Check for older versions with the same major version
 		for v := range SupportedVersions {
 			if strings.HasPrefix(v, fmt.Sprintf("%d", version.Major)) {
-				logging.Logger.Warn("[Scraper] fetchFeedsFromGBFS: found supported older version", "url", fetchUrl, "version", v)
+				logging.Logger.Warn("["+targetName+"] Fetching GBFS root: found supported older version", "url", fetchUrl, "version", v)
 				library_version = SupportedVersions[v]
 			}
 		}
@@ -160,34 +160,34 @@ func fetchFeedsFromGBFS(fetchUrl string, headers *map[string]string) (*[]common.
 		// Handle 2.3 specific logic
 		var gbfsRoot gbfs_2_3.Gbfs
 		if err := json.Unmarshal(body, &gbfsRoot); err != nil {
-			logging.Logger.Error("[Scraper] fetchFeedsFromGBFS: failed to decode GBFS", "url", fetchUrl, "err", err)
+			logging.Logger.Error("["+targetName+"] Fetching GBFS root: failed to decode GBFS", "url", fetchUrl, "err", err)
 			return nil, nil, err
 		}
-		logging.Logger.Info("[Scraper] fetchFeedsFromGBFS: successfully fetched GBFS root", "url", fetchUrl, "version", versionStr)
+		logging.Logger.Info("["+targetName+"] Fetching GBFS root: success", "url", fetchUrl, "version", versionStr)
 		for _, f := range gbfsRoot.Data {
 			return &f.Feeds, &library_version, nil
 		}
-		logging.Logger.Error("[Scraper] fetchFeedsFromGBFS: no feeds found in GBFS root", "url", fetchUrl)
-		return nil, nil, fmt.Errorf("[Scraper] no feeds found in GBFS root at %s", fetchUrl)
+		logging.Logger.Error("["+targetName+"] Fetching GBFS root: no feeds found", "url", fetchUrl)
+		return nil, nil, fmt.Errorf("[%s] no feeds found in GBFS root at %s", targetName, fetchUrl)
 
 	case SupportedVersions["3.0"]:
 		// Handle 3.0 specific logic
 		var gbfsRoot gbfs_3_0.Gbfs
 		if err := json.Unmarshal(body, &gbfsRoot); err != nil {
-			logging.Logger.Error("[Scraper] fetchFeedsFromGBFS: failed to unmarshal GBFS", "url", fetchUrl, "err", err)
+			logging.Logger.Error("["+targetName+"] Fetching GBFS root: failed to unmarshal GBFS", "url", fetchUrl, "err", err)
 			return nil, nil, err
 		}
-		logging.Logger.Info("[Scraper] fetchFeedsFromGBFS: successfully fetched GBFS root", "url", fetchUrl, "version", versionStr)
+		logging.Logger.Info("["+targetName+"] Fetching GBFS root: success", "url", fetchUrl, "version", versionStr)
 		return &gbfsRoot.Data.Feeds, &library_version, nil
 	default:
-		return nil, nil, fmt.Errorf("[Scraper] unsupported GBFS version %s", versionStr)
+		return nil, nil, fmt.Errorf("[%s] unsupported GBFS version %s", targetName, versionStr)
 	}
 }
 
 func SetupScrapingCronJobs(config *config.ScraperConfig) *cron.Cron {
 	cronJobs := cron.New()
 	for _, target := range config.Targets {
-		feeds, library_version, err := fetchFeedsFromGBFS(target.BaseURL, target.Headers)
+		feeds, library_version, err := fetchFeedsFromGBFS(target.BaseURL, target.Headers, target.Name)
 		if err != nil {
 			logging.Logger.Error("["+target.Name+"] Error fetching GBFS root", "target", target.Name, "err", err)
 			continue
@@ -308,18 +308,19 @@ func moveParquetFilesToSambaShare(config *config.ScraperConfig) {
 			logging.Logger.Error("[Samba Move] Error computing relative path", "base", outputPath, "target", path, "err", err)
 			return err
 		}
+		fileTargetName := strings.SplitN(relPath, string(filepath.Separator), 2)[0]
 		destPath := filepath.Join(config.SMBPathInsideMount, relPath)
 
 		// Ensure the destination directory exists on the SMB share
 		destDir := filepath.Dir(destPath)
 		err = fs.MkdirAll(destDir, 0755)
 		if err != nil {
-			logging.Logger.Error("[Samba Move] Error creating directory on samba share", "dir", destDir, "err", err)
+			logging.Logger.Error("["+fileTargetName+"] Samba move: error creating directory on share", "dir", destDir, "err", err)
 			return err
 		}
 		dstFile, err := fs.Create(destPath)
 		if err != nil {
-			logging.Logger.Error("[Samba Move] Error creating file on samba share", "dest", destPath, "err", err)
+			logging.Logger.Error("["+fileTargetName+"] Samba move: error creating file on share", "dest", destPath, "err", err)
 			return err
 		}
 		defer dstFile.Close()
@@ -327,18 +328,18 @@ func moveParquetFilesToSambaShare(config *config.ScraperConfig) {
 		// Copy contents
 		_, err = io.Copy(dstFile, srcFile)
 		if err != nil {
-			logging.Logger.Error("[Samba Move] Error copying file to samba share", "src", path, "dest", destPath, "err", err)
+			logging.Logger.Error("["+fileTargetName+"] Samba move: error copying file to share", "src", path, "dest", destPath, "err", err)
 			return err
 		}
 
 		// Optionally remove the source file after copying
 		err = os.Remove(path)
 		if err != nil {
-			logging.Logger.Error("[Samba Move] Error removing source file after moving", "src", path, "err", err)
+			logging.Logger.Error("["+fileTargetName+"] Samba move: error removing source file after moving", "src", path, "err", err)
 			return err
 		}
 
-		logging.Logger.Info("[Samba Move] Moved file to samba share", "src", path, "dest", destPath)
+		logging.Logger.Info("["+fileTargetName+"] Samba move: moved file to share", "src", path, "dest", destPath)
 		return nil
 	})
 
@@ -394,7 +395,7 @@ func scrapeToFile(ctx *context.Context) {
 				return
 			}
 			if header.LastUpdated == lastUpdated {
-				logging.Logger.Info("["+(*ctx).Value(ctxKey("target_name")).(string)+"] Skipping feed update", "feed", (*ctx).Value(ctxKey("feed_name")), "last_updated", header.LastUpdated, "context_last_updated", lastUpdated)
+				logging.Logger.Info("["+(*ctx).Value(ctxKey("target_name")).(string)+"] Skipping feed update", "feed", (*ctx).Value(ctxKey("feed_name")), "last_updated", header.LastUpdated, "context_last_updated", lastUpdated, "size_bytes", len(body))
 				return
 			} else {
 				*ctx = context.WithValue(*ctx, ctxKey("last_updated"), header.LastUpdated)
@@ -417,7 +418,7 @@ func scrapeToFile(ctx *context.Context) {
 				return
 			}
 			if header.LastUpdated.Equal(lastUpdated) {
-				logging.Logger.Info("["+(*ctx).Value(ctxKey("target_name")).(string)+"] Skipping feed update", "feed", (*ctx).Value(ctxKey("feed_name")), "last_updated", header.LastUpdated, "context_last_updated", lastUpdated)
+				logging.Logger.Info("["+(*ctx).Value(ctxKey("target_name")).(string)+"] Skipping feed update", "feed", (*ctx).Value(ctxKey("feed_name")), "last_updated", header.LastUpdated, "context_last_updated", lastUpdated, "size_bytes", len(body))
 				return
 			} else {
 				*ctx = context.WithValue(*ctx, ctxKey("last_updated"), header.LastUpdated)
@@ -442,13 +443,14 @@ func scrapeToFile(ctx *context.Context) {
 	feedName := (*ctx).Value(ctxKey("feed_name")).(common.FeedName)
 	targetName := (*ctx).Value(ctxKey("target_name")).(string)
 	version := common.Version(libraryVersionStr)
+	var sizeBytes int64
 	switch libraryVersion {
 	case SupportedVersions["2.3"]:
 		val, err := unmarshal20Feed(feedName, body)
 		if err != nil {
 			logging.Logger.Error("["+targetName+"] Failed to unmarshal feed", "targetName", targetName, "feed", feedName, "version", version, "err", err)
 		}
-		err = saveFeedToFile(filename, val)
+		sizeBytes, err = saveFeedToFile(filename, val)
 		if err != nil {
 			logging.Logger.Error("["+targetName+"] Failed to save feed to file", "targetName", targetName, "feed", feedName, "file", filename, "err", err)
 			return
@@ -459,7 +461,7 @@ func scrapeToFile(ctx *context.Context) {
 			logging.Logger.Error("["+targetName+"] Failed to unmarshal feed", "targetName", targetName, "feed", feedName, "version", version, "err", err)
 			return
 		}
-		err = saveFeedToFile(filename, val)
+		sizeBytes, err = saveFeedToFile(filename, val)
 		if err != nil {
 			logging.Logger.Error("["+targetName+"] Failed to save feed to file", "targetName", targetName, "feed", feedName, "file", filename, "err", err)
 			return
@@ -467,7 +469,7 @@ func scrapeToFile(ctx *context.Context) {
 	default:
 		logging.Logger.Error("["+targetName+"] Unsupported library version", "feed", feedName, "version", libraryVersion, "err", err)
 	}
-	logging.Logger.Info("["+(*ctx).Value(ctxKey("target_name")).(string)+"] Successfully scraped feed to file", "feed", (*ctx).Value(ctxKey("feed_name")), "file", filename)
+	logging.Logger.Info("["+(*ctx).Value(ctxKey("target_name")).(string)+"] Successfully scraped feed to file", "feed", (*ctx).Value(ctxKey("feed_name")), "file", filename, "size_bytes", sizeBytes)
 }
 
 func unmarshal20Feed(feedName common.FeedName, body []byte) (any, error) {
@@ -658,23 +660,24 @@ func unmarshal30Feed(feedName common.FeedName, body []byte) (any, error) {
 	return nil, fmt.Errorf("unsupported feed name: %s", feedName)
 }
 
-func saveFeedToFile(filename string, v interface{}) error {
+func saveFeedToFile(filename string, v interface{}) (int64, error) {
 	f, err := os.Create(filename)
 	if err != nil {
 		logging.Logger.Error("Failed to create file", "file", filename, "err", err)
-		return fmt.Errorf("failed to create file: %w", err)
+		return 0, fmt.Errorf("failed to create file: %w", err)
 	}
 	defer f.Close()
 	data, err := json.Marshal(v)
 	if err != nil {
 		logging.Logger.Error("Failed to marshal feed to JSON", "file", filename, "err", err)
-		return fmt.Errorf("failed to marshal feed to JSON: %w", err)
+		return 0, fmt.Errorf("failed to marshal feed to JSON: %w", err)
 	}
-	if _, err := f.Write(data); err != nil {
+	n, err := f.Write(data)
+	if err != nil {
 		logging.Logger.Error("Failed to write feed to file", "file", filename, "err", err)
-		return fmt.Errorf("failed to write feed to file: %w", err)
+		return 0, fmt.Errorf("failed to write feed to file: %w", err)
 	}
-	return nil
+	return int64(n), nil
 }
 
 // ctxKey is a custom type for context keys to avoid collisions

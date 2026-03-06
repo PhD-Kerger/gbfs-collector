@@ -60,11 +60,12 @@ func Compact(inputDir, outputDir string) error {
 			dirs = append(dirs, filepath.Join(inputDir, entry.Name()))
 		}
 	}
-	logging.Logger.Info("[Compactor] Found directories in input directory", "count", len(dirs))
+	targetName := filepath.Base(inputDir)
+	logging.Logger.Info("["+targetName+"] Compacting: found directories in input directory", "count", len(dirs))
 
 	for _, feedInputDir := range dirs {
 		if !gbfs_types.IsValidFeedName(filepath.Base(feedInputDir)) {
-			logging.Logger.Warn("[Compactor] Invalid feed name in directory. Skipping", "directory", feedInputDir)
+			logging.Logger.Warn("["+targetName+"] Compacting: invalid feed name in directory. Skipping", "directory", feedInputDir)
 			continue
 		}
 		feedName := gbfs_types.FeedName(filepath.Base(feedInputDir))
@@ -76,18 +77,18 @@ func Compact(inputDir, outputDir string) error {
 			// if so append them to the feedInputDir and output dir
 			dirsInInputDir, err := os.ReadDir(feedInputDir)
 			if err != nil {
-				logging.Logger.Error("[Compactor] Failed to read input target directory", "inputTargetDirPath", feedInputDir, "err", err)
+				logging.Logger.Error("["+targetName+"] Compacting: failed to read input target directory", "inputTargetDirPath", feedInputDir, "err", err)
 				return fmt.Errorf("error reading input directory: %w", err)
 			}
 			oneOtherDirFound := false
 			for _, dir := range dirsInInputDir {
 				if dir.IsDir() && !regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`).MatchString(dir.Name()) {
-					compactFreeBikeStatusToParquet(filepath.Join(feedInputDir, dir.Name()), filepath.Join(feedOutputDir, dir.Name()))
+					compactFreeBikeStatusToParquet(filepath.Join(feedInputDir, dir.Name()), filepath.Join(feedOutputDir, dir.Name()), targetName)
 					oneOtherDirFound = true
 				}
 			}
 			if !oneOtherDirFound {
-				compactFreeBikeStatusToParquet(feedInputDir, feedOutputDir)
+				compactFreeBikeStatusToParquet(feedInputDir, feedOutputDir, targetName)
 			}
 
 		case gbfs_types.Feed_VehicleStatus:
@@ -95,44 +96,42 @@ func Compact(inputDir, outputDir string) error {
 			// if so append them to the feedInputDir and output dir
 			dirsInInputDir, err := os.ReadDir(feedInputDir)
 			if err != nil {
-				logging.Logger.Error("[Compactor] Failed to read input target directory", "inputTargetDirPath", feedInputDir, "err", err)
+				logging.Logger.Error("["+targetName+"] Compacting: failed to read input target directory", "inputTargetDirPath", feedInputDir, "err", err)
 				return fmt.Errorf("error reading input directory: %w", err)
 			}
 			oneOtherDirFound := false
 			for _, dir := range dirsInInputDir {
 				if dir.IsDir() && !regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`).MatchString(dir.Name()) {
-					compactVehicleStatusToParquet(filepath.Join(feedInputDir, dir.Name()), filepath.Join(feedOutputDir, dir.Name()))
+					compactVehicleStatusToParquet(filepath.Join(feedInputDir, dir.Name()), filepath.Join(feedOutputDir, dir.Name()), targetName)
 					oneOtherDirFound = true
 				}
 			}
 			if !oneOtherDirFound {
-				compactVehicleStatusToParquet(feedInputDir, feedOutputDir)
+				compactVehicleStatusToParquet(feedInputDir, feedOutputDir, targetName)
 			}
 		default:
 			dirsInInputDir, err := os.ReadDir(feedInputDir)
 			if err != nil {
-				logging.Logger.Error("[Compactor] Failed to read input target directory", "inputTargetDirPath", feedInputDir, "err", err)
+				logging.Logger.Error("["+targetName+"] Compacting: failed to read input target directory", "inputTargetDirPath", feedInputDir, "err", err)
 				return fmt.Errorf("error reading input directory: %w", err)
 			}
 			oneOtherDirFound := false
 			for _, dir := range dirsInInputDir {
 				if dir.IsDir() && !regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`).MatchString(dir.Name()) {
 					oneOtherDirFound = true
-					compactToTarGz(filepath.Join(feedInputDir, dir.Name()), filepath.Join(feedOutputDir, dir.Name()), feedName)
+					compactToTarGz(filepath.Join(feedInputDir, dir.Name()), filepath.Join(feedOutputDir, dir.Name()), feedName, targetName)
 				}
 			}
 			if !oneOtherDirFound {
-				compactToTarGz(feedInputDir, feedOutputDir, feedName)
+				compactToTarGz(feedInputDir, feedOutputDir, feedName, targetName)
 			}
 		}
 	}
 	return nil
 }
 
-func compactVehicleStatusToParquet(feedInputDir, feedOutputDir string) {
-	logging.Logger.Info("[Compactor] Starting data compaction process for vehicle status")
-	logging.Logger.Info("[Compactor] Using output directory", "path", feedOutputDir)
-	logging.Logger.Info("[Compactor] Reading directories from input directory", "input_dir", feedInputDir)
+func compactVehicleStatusToParquet(feedInputDir, feedOutputDir, targetName string) {
+	logging.Logger.Info("["+targetName+"] Compacting vehicle_status to parquet", "output_dir", feedOutputDir, "input_dir", feedInputDir)
 
 	var input_output_folders []struct {
 		input  string
@@ -142,7 +141,7 @@ func compactVehicleStatusToParquet(feedInputDir, feedOutputDir string) {
 	// Read the entries in the input target directory
 	day_input_folders, err := os.ReadDir(feedInputDir)
 	if err != nil {
-		logging.Logger.Error("[Compactor] Failed to read input target directory", "inputTargetDirPath", feedInputDir, "err", err)
+		logging.Logger.Error("["+targetName+"] Compacting: failed to read input target directory", "inputTargetDirPath", feedInputDir, "err", err)
 		return
 	}
 
@@ -150,7 +149,7 @@ func compactVehicleStatusToParquet(feedInputDir, feedOutputDir string) {
 		if day_input_folder.IsDir() {
 			// check if the date of the folder (yyy-mm-dd) is before today
 			if day_input_folder.Name() >= time.Now().Format("2006-01-02") {
-				logging.Logger.Info("[Compactor] Skipping folder", "folder", day_input_folder.Name(), "reason", "as it is not before today")
+				logging.Logger.Info("["+targetName+"] Compacting: skipping folder (not before today)", "folder", day_input_folder.Name())
 				continue
 			}
 			if day_input_folder.IsDir() {
@@ -166,7 +165,7 @@ func compactVehicleStatusToParquet(feedInputDir, feedOutputDir string) {
 		}
 	}
 
-	logging.Logger.Info("Found input/output folders", "count", len(input_output_folders))
+	logging.Logger.Info("["+targetName+"] Compacting vehicle_status: found day folders", "count", len(input_output_folders))
 
 	sem := make(chan struct{}, 8) // threadpool with 2 workers
 	errCh := make(chan error, len(input_output_folders))
@@ -175,8 +174,8 @@ func compactVehicleStatusToParquet(feedInputDir, feedOutputDir string) {
 		sem <- struct{}{}
 		go func(ioPair struct{ input, output string }) {
 			defer func() { <-sem }()
-			if err := compactOneDayOfVehicleStatusToParquet(ioPair.input, ioPair.output); err != nil {
-				errCh <- fmt.Errorf("[Compactor] failed to convert folder %s: %w", ioPair.input, err)
+			if err := compactOneDayOfVehicleStatusToParquet(ioPair.input, ioPair.output, targetName); err != nil {
+				errCh <- fmt.Errorf("["+targetName+"] compacting vehicle_status failed for folder %s: %w", ioPair.input, err)
 			} else {
 				errCh <- nil
 			}
@@ -186,20 +185,20 @@ func compactVehicleStatusToParquet(feedInputDir, feedOutputDir string) {
 	// Wait for all goroutines to finish
 	for i := 0; i < len(input_output_folders); i++ {
 		if err := <-errCh; err != nil {
-			logging.Logger.Error("[Compactor] Error during folder conversion", "err", err)
+			logging.Logger.Error("["+targetName+"] Compacting vehicle_status: error during folder conversion", "err", err)
 		}
 	}
 
 }
 
-func compactOneDayOfVehicleStatusToParquet(feedInputDir, feedOutputDir string) error {
+func compactOneDayOfVehicleStatusToParquet(feedInputDir, feedOutputDir, targetName string) error {
 
 	files := collectJsonFiles(feedInputDir)
 	if len(files) == 0 {
 		return fmt.Errorf("[Compactor] no JSON files found in %s", feedInputDir)
 	}
 
-	logging.Logger.Info("[Compactor] Processing files for vehicle status", "count", len(files))
+	logging.Logger.Info("["+targetName+"] Compacting vehicle_status: processing day folder", "count", len(files), "input_dir", feedInputDir)
 
 	// Create output directory if it doesn't exist
 	if err := os.MkdirAll(feedOutputDir, 0755); err != nil {
@@ -215,11 +214,6 @@ func compactOneDayOfVehicleStatusToParquet(feedInputDir, feedOutputDir string) e
 	parquetWriter := parquet.NewGenericWriter[types.FlatVehicle](parquetFile,
 		parquet.Compression(&zstd.Codec{}),
 	)
-	defer func() {
-		if err := parquetWriter.Close(); err != nil {
-			logging.Logger.Error("[Compactor] Error closing Parquet writer", "err", err)
-		}
-	}()
 
 	batchSize := 120
 
@@ -227,13 +221,13 @@ func compactOneDayOfVehicleStatusToParquet(feedInputDir, feedOutputDir string) e
 
 	for i, file := range files {
 		if i%100 == 0 && i > 0 {
-			fmt.Printf("Processed %d/%d files\n", i, len(files))
+			logging.Logger.Info("["+targetName+"] Compacting vehicle_status: progress", "processed", i, "total", len(files))
 		}
 
 		// Read JSON file
 		jsonData, err := os.ReadFile(file.Path)
 		if err != nil {
-			logging.Logger.Error("[Compactor] Error reading JSON file", "file", file.Path, "err", err)
+			logging.Logger.Error("["+targetName+"] Compacting vehicle_status: error reading JSON file", "file", file.Path, "err", err)
 			continue
 		}
 
@@ -250,7 +244,7 @@ func compactOneDayOfVehicleStatusToParquet(feedInputDir, feedOutputDir string) e
 		// Unmarshal JSON into VehicleStatus
 		var vehicleStatus vehicle_status.VehicleStatus
 		if err := json.Unmarshal([]byte(converted), &vehicleStatus); err != nil {
-			logging.Logger.Error("[Compactor] Error unmarshalling JSON file", "file", file.Path, "err", err)
+			logging.Logger.Error("["+targetName+"] Compacting vehicle_status: error unmarshalling JSON file", "file", file.Path, "err", err)
 			continue
 		}
 
@@ -290,20 +284,25 @@ func compactOneDayOfVehicleStatusToParquet(feedInputDir, feedOutputDir string) e
 		}
 	}
 
-	logging.Logger.Info("[Compactor] Successfully processed files", "count", len(files))
+	if err := parquetWriter.Close(); err != nil {
+		logging.Logger.Error("["+targetName+"] Compacting vehicle_status: error closing Parquet writer", "err", err)
+	}
+	var vehicleParquetSizeBytes int64
+	if info, err := os.Stat(filepath.Join(feedOutputDir, "vehicle_status.parquet")); err == nil {
+		vehicleParquetSizeBytes = info.Size()
+	}
 	// Delete input directory after successful processing
 	if err := os.RemoveAll(feedInputDir); err != nil {
-		logging.Logger.Error("[Compactor] Error deleting input directory after processing", "dir", feedInputDir, "err", err)
+		logging.Logger.Error("["+targetName+"] Compacting vehicle_status: error deleting input directory", "dir", feedInputDir, "err", err)
 	} else {
-		logging.Logger.Info("[Compactor] Deleted input directory after processing", "dir", feedInputDir)
+		logging.Logger.Info("["+targetName+"] Compacting vehicle_status: deleted input directory", "dir", feedInputDir)
 	}
+	logging.Logger.Info("["+targetName+"] Compacting vehicle_status: completed", "files", len(files), "size_bytes", vehicleParquetSizeBytes)
 	return nil
 }
 
-func compactFreeBikeStatusToParquet(feedInputDir, feedOutputDir string) {
-	logging.Logger.Info("[Compactor] Starting data compaction process for free bike status")
-	logging.Logger.Info("[Compactor] Using output directory", "path", feedOutputDir)
-	logging.Logger.Info("[Compactor] Reading directories from input directory", "input_dir", feedInputDir)
+func compactFreeBikeStatusToParquet(feedInputDir, feedOutputDir, targetName string) {
+	logging.Logger.Info("["+targetName+"] Compacting free_bike_status to parquet", "output_dir", feedOutputDir, "input_dir", feedInputDir)
 
 	var input_output_folders []struct {
 		input  string
@@ -313,7 +312,7 @@ func compactFreeBikeStatusToParquet(feedInputDir, feedOutputDir string) {
 	// Read the entries in the input target directory
 	day_input_folders, err := os.ReadDir(feedInputDir)
 	if err != nil {
-		logging.Logger.Error("[Compactor] Failed to read input target directory", "inputTargetDirPath", feedInputDir, "err", err)
+		logging.Logger.Error("["+targetName+"] Compacting: failed to read input target directory", "inputTargetDirPath", feedInputDir, "err", err)
 		return
 	}
 
@@ -321,7 +320,7 @@ func compactFreeBikeStatusToParquet(feedInputDir, feedOutputDir string) {
 		if day_input_folder.IsDir() {
 			// check if the date of the folder (yyy-mm-dd) is before today
 			if day_input_folder.Name() >= time.Now().Format("2006-01-02") {
-				logging.Logger.Info("[Compactor] Skipping folder", "folder", day_input_folder.Name(), "reason", "as it is not before today")
+				logging.Logger.Info("["+targetName+"] Compacting: skipping folder (not before today)", "folder", day_input_folder.Name())
 				continue
 			}
 			if day_input_folder.IsDir() {
@@ -337,7 +336,7 @@ func compactFreeBikeStatusToParquet(feedInputDir, feedOutputDir string) {
 		}
 	}
 
-	logging.Logger.Info("[Compactor] Found input/output folders", "count", len(input_output_folders))
+	logging.Logger.Info("["+targetName+"] Compacting free_bike_status: found day folders", "count", len(input_output_folders))
 
 	sem := make(chan struct{}, 8) // threadpool with 2 workers
 	errCh := make(chan error, len(input_output_folders))
@@ -346,8 +345,8 @@ func compactFreeBikeStatusToParquet(feedInputDir, feedOutputDir string) {
 		sem <- struct{}{}
 		go func(ioPair struct{ input, output string }) {
 			defer func() { <-sem }()
-			if err := compactOneDayOfFreeBikeStatusToParquet(ioPair.input, ioPair.output); err != nil {
-				errCh <- fmt.Errorf("[Compactor] failed to convert folder %s: %w", ioPair.input, err)
+			if err := compactOneDayOfFreeBikeStatusToParquet(ioPair.input, ioPair.output, targetName); err != nil {
+				errCh <- fmt.Errorf("["+targetName+"] compacting free_bike_status failed for folder %s: %w", ioPair.input, err)
 			} else {
 				errCh <- nil
 			}
@@ -357,20 +356,20 @@ func compactFreeBikeStatusToParquet(feedInputDir, feedOutputDir string) {
 	// Wait for all goroutines to finish
 	for i := 0; i < len(input_output_folders); i++ {
 		if err := <-errCh; err != nil {
-			logging.Logger.Error("[Compactor] Error during folder conversion", "err", err)
+			logging.Logger.Error("["+targetName+"] Compacting free_bike_status: error during folder conversion", "err", err)
 		}
 	}
 
 }
 
-func compactOneDayOfFreeBikeStatusToParquet(feedInputDir, feedOutputDir string) error {
+func compactOneDayOfFreeBikeStatusToParquet(feedInputDir, feedOutputDir, targetName string) error {
 
 	files := collectJsonFiles(feedInputDir)
 	if len(files) == 0 {
 		return fmt.Errorf("[Compactor] no JSON files found in %s", feedInputDir)
 	}
 
-	logging.Logger.Info("[Compactor] Processing files for free bike status", "count", len(files))
+	logging.Logger.Info("["+targetName+"] Compacting free_bike_status: processing day folder", "count", len(files), "input_dir", feedInputDir)
 
 	// Create output directory if it doesn't exist
 	if err := os.MkdirAll(feedOutputDir, 0755); err != nil {
@@ -386,11 +385,6 @@ func compactOneDayOfFreeBikeStatusToParquet(feedInputDir, feedOutputDir string) 
 	parquetWriter := parquet.NewGenericWriter[types.FlatBike](parquetFile,
 		parquet.Compression(&zstd.Codec{}),
 	)
-	defer func() {
-		if err := parquetWriter.Close(); err != nil {
-			logging.Logger.Error("[Compactor] Error closing Parquet writer", "err", err)
-		}
-	}()
 
 	batchSize := 120
 
@@ -398,13 +392,13 @@ func compactOneDayOfFreeBikeStatusToParquet(feedInputDir, feedOutputDir string) 
 
 	for i, file := range files {
 		if i%100 == 0 && i > 0 {
-			logging.Logger.Info("[Compactor] Processed files", "processed", i, "total", len(files))
+			logging.Logger.Info("["+targetName+"] Compacting free_bike_status: progress", "processed", i, "total", len(files))
 		}
 
 		// Read JSON file
 		jsonData, err := os.ReadFile(file.Path)
 		if err != nil {
-			logging.Logger.Error("[Compactor] Error reading JSON file", "file", file.Path, "err", err)
+			logging.Logger.Error("["+targetName+"] Compacting free_bike_status: error reading JSON file", "file", file.Path, "err", err)
 			continue
 		}
 
@@ -415,14 +409,14 @@ func compactOneDayOfFreeBikeStatusToParquet(feedInputDir, feedOutputDir string) 
 			if f, err := strconv.ParseFloat(numStr, 64); err == nil {
 				return fmt.Sprintf(`"last_reported":%.0f`, f)
 			}
-			logging.Logger.Error("[Compactor] Error converting last_reported", "file", file.Path, "err", err)
+			logging.Logger.Error("["+targetName+"] Compacting free_bike_status: error converting last_reported", "file", file.Path, "err", err)
 			return match
 		})
 
 		// Unmarshal JSON into FlatFreeBikeStatus
 		var freeBikeStatus free_bike_status.FreeBikeStatus
 		if err := json.Unmarshal([]byte(converted), &freeBikeStatus); err != nil {
-			logging.Logger.Error("[Compactor] Error unmarshalling JSON file", "file", file.Path, "err", err)
+			logging.Logger.Error("["+targetName+"] Compacting free_bike_status: error unmarshalling JSON file", "file", file.Path, "err", err)
 			continue
 		}
 
@@ -463,21 +457,25 @@ func compactOneDayOfFreeBikeStatusToParquet(feedInputDir, feedOutputDir string) 
 		}
 	}
 
+	if err := parquetWriter.Close(); err != nil {
+		logging.Logger.Error("["+targetName+"] Compacting free_bike_status: error closing Parquet writer", "err", err)
+	}
+	var bikeParquetSizeBytes int64
+	if info, err := os.Stat(filepath.Join(feedOutputDir, "free_bike_status.parquet")); err == nil {
+		bikeParquetSizeBytes = info.Size()
+	}
 	// Delete input directory after successful processing
 	if err := os.RemoveAll(feedInputDir); err != nil {
-		logging.Logger.Error("[Compactor] Error deleting input directory after processing", "dir", feedInputDir, "err", err)
+		logging.Logger.Error("["+targetName+"] Compacting free_bike_status: error deleting input directory", "dir", feedInputDir, "err", err)
 	} else {
-		logging.Logger.Info("[Compactor] Deleted input directory after processing", "dir", feedInputDir)
+		logging.Logger.Info("["+targetName+"] Compacting free_bike_status: deleted input directory", "dir", feedInputDir)
 	}
-
-	logging.Logger.Info("[Compactor] Successfully processed files", "count", len(files))
+	logging.Logger.Info("["+targetName+"] Compacting free_bike_status: completed", "files", len(files), "size_bytes", bikeParquetSizeBytes)
 	return nil
 }
 
-func compactToTarGz(inputDir, outputDir string, feedName gbfs_types.FeedName) {
-	logging.Logger.Info("[Compactor] Starting data compaction process for vehicle status")
-	logging.Logger.Info("[Compactor] Using output directory", "path", inputDir)
-	logging.Logger.Info("[Compactor] Reading directories from input directory", "input_dir", inputDir)
+func compactToTarGz(inputDir, outputDir string, feedName gbfs_types.FeedName, targetName string) {
+	logging.Logger.Info("["+targetName+"] Compacting "+string(feedName)+" to tar.gz", "output_dir", outputDir, "input_dir", inputDir)
 
 	var input_output_folders []struct {
 		input  string
@@ -487,7 +485,7 @@ func compactToTarGz(inputDir, outputDir string, feedName gbfs_types.FeedName) {
 	// Read the entries in the input target directory
 	day_input_folders, err := os.ReadDir(inputDir)
 	if err != nil {
-		logging.Logger.Error("[Compactor] Failed to read input target directory", "inputTargetDirPath", inputDir, "err", err)
+		logging.Logger.Error("["+targetName+"] Compacting: failed to read input target directory", "inputTargetDirPath", inputDir, "err", err)
 		return
 	}
 
@@ -495,7 +493,7 @@ func compactToTarGz(inputDir, outputDir string, feedName gbfs_types.FeedName) {
 		if day_input_folder.IsDir() {
 			// check if the date of the folder (yyy-mm-dd) is before today
 			if day_input_folder.Name() >= time.Now().Format("2006-01-02") {
-				logging.Logger.Info("[Compactor] Skipping folder", "folder", day_input_folder.Name(), "reason", "as it is not before today")
+				logging.Logger.Info("["+targetName+"] Compacting: skipping folder (not before today)", "folder", day_input_folder.Name())
 				continue
 			}
 			if day_input_folder.IsDir() {
@@ -511,7 +509,7 @@ func compactToTarGz(inputDir, outputDir string, feedName gbfs_types.FeedName) {
 		}
 	}
 
-	logging.Logger.Info("[Compactor] Found input/output folders", "count", len(input_output_folders))
+	logging.Logger.Info("["+targetName+"] Compacting "+string(feedName)+": found day folders", "count", len(input_output_folders))
 
 	sem := make(chan struct{}, 8) // threadpool with 2 workers
 	errCh := make(chan error, len(input_output_folders))
@@ -520,8 +518,8 @@ func compactToTarGz(inputDir, outputDir string, feedName gbfs_types.FeedName) {
 		sem <- struct{}{}
 		go func(ioPair struct{ input, output string }) {
 			defer func() { <-sem }()
-			if err := compactDayToTarGz(ioPair.input, ioPair.output); err != nil {
-				errCh <- fmt.Errorf("[Compactor] failed to convert folder %s: %w", ioPair.input, err)
+			if err := compactDayToTarGz(ioPair.input, ioPair.output, targetName); err != nil {
+				errCh <- fmt.Errorf("["+targetName+"] compacting "+string(feedName)+" failed for folder %s: %w", ioPair.input, err)
 			} else {
 				errCh <- nil
 			}
@@ -531,13 +529,13 @@ func compactToTarGz(inputDir, outputDir string, feedName gbfs_types.FeedName) {
 	// Wait for all goroutines to finish
 	for i := 0; i < len(input_output_folders); i++ {
 		if err := <-errCh; err != nil {
-			logging.Logger.Error("[Compactor] Error during folder conversion", "err", err)
+			logging.Logger.Error("["+targetName+"] Compacting "+string(feedName)+": error during folder conversion", "err", err)
 		}
 	}
 
 }
 
-func compactDayToTarGz(inputDir, outputPath string) error {
+func compactDayToTarGz(inputDir, outputPath, targetName string) error {
 
 	// Collect JSON files
 	files := collectJsonFiles(inputDir)
@@ -568,7 +566,7 @@ func compactDayToTarGz(inputDir, outputPath string) error {
 	}
 	defer tarball.Close()
 
-	err = createArchive(filepaths, tarball, inputDir)
+	err = createArchive(filepaths, tarball, inputDir, targetName)
 	if err != nil {
 		return fmt.Errorf("[Compactor] error creating archive: %w", err)
 	}
@@ -577,23 +575,22 @@ func compactDayToTarGz(inputDir, outputPath string) error {
 	if info, err := os.Stat(outputPath); err == nil {
 		compressedSize := info.Size()
 		compressionRatio := float64(totalUncompressedSize) / float64(compressedSize)
-		fmt.Printf("[Compactor] Successfully created compressed archive: %s (%.2f MB compressed, %.1fx compression ratio)\n",
-			tarball.Name(), float64(compressedSize)/(1024*1024), compressionRatio)
+		logging.Logger.Info("["+targetName+"] Compacting: completed tar.gz archive", "path", tarball.Name(), "size_bytes", compressedSize, "uncompressed_bytes", totalUncompressedSize, "compression_ratio", compressionRatio)
 	} else {
-		fmt.Printf("[Compactor] Successfully created compressed archive: %s\n", tarball.Name())
+		logging.Logger.Info("["+targetName+"] Compacting: completed tar.gz archive", "path", tarball.Name())
 	}
 
 	// Delete input directory after successful processing
 	if err := os.RemoveAll(inputDir); err != nil {
-		logging.Logger.Error("[Compactor] Error deleting input directory after processing", "dir", inputDir, "err", err)
+		logging.Logger.Error("["+targetName+"] Compacting: error deleting input directory", "dir", inputDir, "err", err)
 	} else {
-		logging.Logger.Info("[Compactor] Deleted input directory after processing", "dir", inputDir)
+		logging.Logger.Info("["+targetName+"] Compacting: deleted input directory", "dir", inputDir)
 	}
 
 	return nil
 }
 
-func createArchive(files []string, buf io.Writer, baseDir string) error {
+func createArchive(files []string, buf io.Writer, baseDir, targetName string) error {
 	// Create new Writers for gzip and tar with optimal compression
 	// These writers are chained. Writing to the tar writer will
 	// write to the gzip writer which in turn will write to
@@ -604,26 +601,26 @@ func createArchive(files []string, buf io.Writer, baseDir string) error {
 	}
 	defer func() {
 		if err := gw.Close(); err != nil {
-			fmt.Printf("[Compactor] Error closing gzip writer: %v\n", err)
+			logging.Logger.Error("["+targetName+"] Compacting: error closing gzip writer", "err", err)
 		}
 	}()
 
 	tw := tar.NewWriter(gw)
 	defer func() {
 		if err := tw.Close(); err != nil {
-			fmt.Printf("[Compactor] Error closing tar writer: %v\n", err)
+			logging.Logger.Error("["+targetName+"] Compacting: error closing tar writer", "err", err)
 		}
 	}()
 
 	// Iterate over files and add them to the tar archive
 	for i, file := range files {
 		if i%100 == 0 && i > 0 {
-			fmt.Printf("[Compactor] Archived %d/%d files\n", i, len(files))
+			logging.Logger.Info("["+targetName+"] Compacting: archiving progress", "archived", i, "total", len(files))
 		}
 
 		err := addToArchive(tw, file, baseDir)
 		if err != nil {
-			logging.Logger.Error("[Compactor] Error adding file to archive", "file", file, "err", err)
+			logging.Logger.Error("["+targetName+"] Compacting: error adding file to archive", "file", file, "err", err)
 			continue
 		}
 	}

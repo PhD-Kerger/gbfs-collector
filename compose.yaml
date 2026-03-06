@@ -1,6 +1,8 @@
 services:
   gbfs:
-    image: gbfs-collector:v1.1
+    image: gbfs-collector:latest
+    container_name: gbfs-collector
+    restart: unless-stopped
     volumes:
       - ./values.yaml:/app/values.yaml
       - ./output-json:/app/output-json
