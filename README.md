@@ -99,13 +99,7 @@ Standard feeds are collected less frequently and stored in compressed archive fo
 
 ### Running with Docker
 
-1. Build the image:
-
-   ```bash
-   docker build -t gbfs-scraper:latest .
-   ```
-
-2. Run with Docker Compose:
+1. Run with Docker Compose:
 
    ```bash
    docker-compose up -d

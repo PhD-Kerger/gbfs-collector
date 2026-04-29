@@ -1,6 +1,6 @@
 services:
   gbfs:
-    image: gbfs-collector:latest
+    image: ghcr.io/phd-kerger/gbfs-collector:latest
     container_name: gbfs-collector
     restart: unless-stopped
     volumes:
