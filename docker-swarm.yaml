@@ -13,3 +13,9 @@ services:
       - /opt/collectors/gbfs/output-json:/app/output-json
       - /opt/collectors/gbfs/output-parquet:/app/output-parquet
       - /opt/collectors/gbfs/log:/app/log
+    networks:
+      - mobility-network
+
+networks:
+  mobility-network:
+    external: true
