@@ -8,11 +8,11 @@ preferred-citation:
       given-names: Heiner
   identifiers:
     - type: url
-      value: https://github.com/PhD-Kerger/nextbike-collector
+      value: https://github.com/PhD-Kerger/gbfs-collector
   title: >-
     Harmonizing Public Micromobility Data: A Modular Framework for Collection,
     Transformation, and Integration
-  url: https://github.com/PhD-Kerger/nextbike-collector
+  url: https://github.com/PhD-Kerger/gbfs-collector
   date-published: 2026-09-01
   year: 2026
   month: 9
