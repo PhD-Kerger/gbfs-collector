@@ -212,7 +212,7 @@ func compactOneDayOfVehicleStatusToParquet(feedInputDir, feedOutputDir, targetNa
 	defer parquetFile.Close()
 
 	parquetWriter := parquet.NewGenericWriter[types.FlatVehicle](parquetFile,
-		parquet.Compression(&zstd.Codec{}),
+		parquet.Compression(&zstd.Codec{}), parquet.MaxRowsPerRowGroup(2147483647),
 	)
 
 	batchSize := 120
@@ -383,7 +383,7 @@ func compactOneDayOfFreeBikeStatusToParquet(feedInputDir, feedOutputDir, targetN
 	defer parquetFile.Close()
 
 	parquetWriter := parquet.NewGenericWriter[types.FlatBike](parquetFile,
-		parquet.Compression(&zstd.Codec{}),
+		parquet.Compression(&zstd.Codec{}), parquet.MaxRowsPerRowGroup(2147483647),
 	)
 
 	batchSize := 120
