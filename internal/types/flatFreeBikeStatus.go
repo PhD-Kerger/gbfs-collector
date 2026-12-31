@@ -24,35 +24,35 @@ type FlatBike struct {
 	// Rotating (as of v2.0) identifier of a vehicle.
 	BikeID common.ID `parquet:"bike_id"`
 	// The latitude of the vehicle.
-	Lat *common.Latitude `parquet:"lat,omitempty"`
+	Lat *common.Latitude `parquet:"lat"`
 	// The longitude of the vehicle.
-	Lon *common.Longitude `parquet:"lon,omitempty"`
+	Lon *common.Longitude `parquet:"lon"`
 	// Is the vehicle currently reserved?
 	IsReserved bool `parquet:"is_reserved"`
 	// Is the vehicle currently disabled (broken)?
 	IsDisabled bool `parquet:"is_disabled"`
 	// Contains rental uris for Android, iOS, and web in the android, ios, and web fields (added in v1.1).
-	RentalUriAndroid *common.URI `parquet:"rental_uri_android,omitempty"`
-	RentalUriIOS     *common.URI `parquet:"rental_uri_ios,omitempty"`
-	RentalUriWeb     *common.URI `parquet:"rental_uri_web,omitempty"`
+	RentalUriAndroid *common.URI `parquet:"rental_uri_android"`
+	RentalUriIOS     *common.URI `parquet:"rental_uri_ios"`
+	RentalUriWeb     *common.URI `parquet:"rental_uri_web"`
 	// The vehicle_type_id of this vehicle (added in v2.1-RC).
-	VehicleTypeID *common.ID `parquet:"vehicle_type_id,omitempty"`
+	VehicleTypeID *common.ID `parquet:"vehicle_type_id"`
 	// The last time this vehicle reported its status to the operator's backend in POSIX time (added in v2.1-RC).
-	LastReported *common.PosixTimestamp `parquet:"last_reported,omitempty"`
+	LastReported *common.PosixTimestamp `parquet:"last_reported"`
 	// The furthest distance in meters that the vehicle can travel without recharging or refueling with the vehicle's current charge or fuel (added in v2.1-RC).
-	CurrentRangeMeters *float64 `parquet:"current_range_meters,omitempty"`
+	CurrentRangeMeters *float64 `parquet:"current_range_meters"`
 	// This value represents the current percentage, expressed from 0 to 1, of fuel or battery power remaining in the vehicle. Added in v2.3-RC.
-	CurrentFuelPercent *float64 `parquet:"current_fuel_percent,omitempty"`
+	CurrentFuelPercent *float64 `parquet:"current_fuel_percent"`
 	// Identifier referencing the station_id if the vehicle is currently at a station (added in v2.1-RC2).
-	StationID *common.ID `parquet:"station_id,omitempty"`
+	StationID *common.ID `parquet:"station_id"`
 	// The station_id of the station this vehicle must be returned to (added in v2.3-RC).
-	HomeStationID *common.ID `parquet:"home_station_id,omitempty"`
+	HomeStationID *common.ID `parquet:"home_station_id"`
 	// The plan_id of the pricing plan this vehicle is eligible for (added in v2.2).
-	PricingPlanID *common.ID `parquet:"pricing_plan_id,omitempty"`
+	PricingPlanID *common.ID `parquet:"pricing_plan_id"`
 	// List of vehicle equipment provided by the operator in addition to the accessories already provided in the vehicle. Added in v2.3.
-	VehicleEquipment string `parquet:"vehicle_equipment,omitempty"`
+	VehicleEquipment *string `parquet:"vehicle_equipment"`
 	// The date and time when any rental of the vehicle must be completed. Added in v2.3.
-	AvailableUntil *common.DateTime `parquet:"available_until,omitempty"`
+	AvailableUntil *common.DateTime `parquet:"available_until"`
 }
 
 func FlattenFreeBikeStatus(status *free_bike_status.FreeBikeStatus, timestamp int64) FlatFreeBikeStatus {
@@ -70,14 +70,14 @@ func FlattenFreeBikeStatus(status *free_bike_status.FreeBikeStatus, timestamp in
 		}
 
 		// Initialize vehicle equipment
-		var vehicleEquipment string
+		var vehicleEquipment *string
 		if bike.VehicleEquipment != nil {
-			// iterate over vehicle equipment and join them with a comma
 			equipmentList := make([]string, 0, len(bike.VehicleEquipment))
 			for _, equipment := range bike.VehicleEquipment {
 				equipmentList = append(equipmentList, string(equipment))
 			}
-			vehicleEquipment = strings.Join(equipmentList, ", ")
+			joinedEquipment := strings.Join(equipmentList, ", ")
+			vehicleEquipment = &joinedEquipment
 		}
 
 		bikes = append(bikes, FlatBike{
