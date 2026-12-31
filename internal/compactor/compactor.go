@@ -249,7 +249,11 @@ func compactOneDayOfVehicleStatusToParquet(feedInputDir, feedOutputDir, targetNa
 		}
 
 		// Flatten the VehicleStatus
-		flatVehicleStatus := types.FlattenVehicleStatus(&vehicleStatus, int64(file.Timestamp))
+		flatVehicleStatus, err := types.FlattenVehicleStatus(&vehicleStatus, int64(file.Timestamp))
+		if err != nil {
+			logging.Logger.Error("["+targetName+"] Compacting vehicle_status: error flattening JSON file", "file", file.Path, "err", err)
+			continue
+		}
 		flatVehicleStatuses = append(flatVehicleStatuses, flatVehicleStatus.Data...)
 
 		// Write batch when it reaches the size limit
